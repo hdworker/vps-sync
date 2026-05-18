@@ -1,0 +1,12 @@
+# Config with secrets - keep local
+config.conf
+
+# Logs
+logs/
+
+# Database
+deploy.db
+
+# OS
+.DS_Store
+Thumbs.dblib/__pycache__/

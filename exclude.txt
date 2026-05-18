@@ -1,0 +1,67 @@
+# Exclude patterns for project sync
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+venv/
+env/
+virtualenv/
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+
+# Logs
+*.log
+logs/
+*.log.*
+
+# Databases
+*.db
+*.db-shm
+*.db-wal
+*.session
+
+# IDE and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temp and cache
+.temp/
+.tmp/
+.cache/
+__pycache__/
+
+# Environment files (содержат секреты)
+.env
+.env.local
+.secrets/
+
+# Upload/download folders (можно закомментировать если нужно синхронизировать)
+uploads/
+downloads/
+*.mp3
+*.mp4
+*.wav
+
+# Git (не исключаем, чтобы синхронизировать git-репозитории)
+#.git/
