@@ -1,0 +1,104 @@
+# VPS Sync CLI Reference
+
+This document is the user-facing reference for every current executable entry
+point. Update it in the same change whenever a CLI flag, command, default,
+output, database field, or execution behaviour changes.
+
+## FLOW binaries
+
+FLOW is the native Go controller. It works on Windows without WSL; remote Linux
+commands are streamed through SSH to `bash -s`.
+
+Use an explicit database path while running from this checkout:
+
+```powershell
+$flowDb = "$PWD\flow.db"
+```
+
+`flow.db` is local state and is excluded from Git. It stores servers, FLOW run
+configuration snapshots, generated scripts, statuses, and captured stdout/stderr.
+Password values are not stored in SQLite; a server uses a `secret_ref`.
+
+### flow-db
+
+Manage and inspect FLOW metadata.
+
+```powershell
+.\flow\flow-db.exe -db $flowDb server-list
+.\flow\flow-db.exe -db $flowDb run-list
+.\flow\flow-db.exe -db $flowDb run-show 1
+```
+
+Save or update a server record:
+
+```powershell
+.\flow\flow-db.exe -db $flowDb `
+  -name bootstrap-vps -host 203.0.113.10 -port 22 -user root `
+  -auth-method password -known-hosts C:\Users\you\.ssh\known_hosts `
+  -secret-ref config.conf:VPS_PASS server-upsert
+```
+
+Supported actions: `init`, `server-upsert`, `server-list`, `run-list`, and
+`run-show ID`.
+
+### flow-bootstrap
+
+Prepare an empty Debian/Ubuntu server. It requires an initial `root` profile.
+The flow creates the target user, installs its public SSH key, configures
+restricted sudo, optionally installs base packages and Docker, and verifies the
+resulting account.
+
+`plan` only writes a FLOW run and scripts to SQLite. `apply` changes the remote
+server and writes stdout/stderr and status for every step.
+
+```powershell
+.\flow\flow-bootstrap.exe -db $flowDb -server bootstrap-vps `
+  -public-key C:\Users\you\.ssh\id_ed25519.pub -with-docker plan
+
+.\flow\flow-bootstrap.exe -db $flowDb -server bootstrap-vps `
+  -public-key C:\Users\you\.ssh\id_ed25519.pub -with-docker apply
+```
+
+Do not run `apply` until the server host key is present in the configured
+`known_hosts` file. `-insecure` is an explicit one-time diagnostic override.
+
+### flow-run
+
+Execute literal Bash commands using a saved server record. Output is streamed
+to the console; this low-level diagnostic command does not create a FLOW run.
+
+```powershell
+.\flow\flow-run.exe -db $flowDb -server primary-vps `
+  -command "uname -a" -command "docker ps"
+```
+
+Use repeated `-command` flags or one `-script path/to/script.sh` flag. For an
+encrypted private key, provide `SSH_KEY_PASSPHRASE` only through the process
+environment.
+
+## FLOW MCP
+
+`mcp/flow_server.py` is a thin stdio MCP adapter over the Go binaries. It uses
+the same `flow.db` and contains no second SSH implementation.
+
+```powershell
+python .\mcp\flow_server.py
+```
+
+Tools: `server_list`, `server_check`, `server_bootstrap_plan`,
+`server_bootstrap_apply`, and `run_logs`. See [mcp/README.md](../mcp/README.md).
+The agent contract is [flow-skill/SKILL.md](../flow-skill/SKILL.md).
+
+## Build verification
+
+From `flow/`, use the bundled Go toolchain and project-local caches:
+
+```powershell
+$go = "..\.tools\go\bin\go.exe"
+$env:GOCACHE = (Resolve-Path "..\.tools\go-cache").Path
+$env:GOMODCACHE = (Resolve-Path "..\.tools\go-mod-cache").Path
+& $go test ./...
+```
+
+The previous Bash sync implementation and TUI are not part of the new main
+branch; they remain available in `legacy` for historical reference.
