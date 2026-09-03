@@ -25,6 +25,8 @@ an LLM agent.
 - Stream output and preserve the exact remote Bash body. Do not reconstruct
   commands through local shell evaluation.
 - After an apply, inspect the run status and step logs from SQLite.
+- During bootstrap, add the target user (default `dev`) to the Linux `sudo`
+  group and keep the explicit restricted `/etc/sudoers.d/` policy in place.
 
 ## Current operations
 
@@ -37,8 +39,9 @@ an LLM agent.
 ## Bootstrap invariant
 
 The first bootstrap connection is expected to be root on Debian or Ubuntu.
-Minimal bootstrap creates the target user, installs the public key, and writes
-restricted sudo policy. Docker and package installation are opt-in.
+Minimal bootstrap creates the target user, installs the public key, adds the
+user (default `dev`) to the `sudo` group, and writes restricted sudo policy.
+Docker and package installation are opt-in.
 
 ## Future project deployment
 

@@ -44,9 +44,9 @@ Supported actions: `init`, `server-upsert`, `server-list`, `run-list`, and
 ### flow-bootstrap
 
 Prepare an empty Debian/Ubuntu server. It requires an initial `root` profile.
-The flow creates the target user, installs its public SSH key, configures
-restricted sudo, optionally installs base packages and Docker, and verifies the
-resulting account.
+The flow creates the target user (default `dev`), installs its public SSH key,
+adds the user to the Linux `sudo` group, configures restricted sudo, optionally
+installs base packages and Docker, and verifies the resulting account.
 
 `plan` only writes a FLOW run and scripts to SQLite. `apply` changes the remote
 server and writes stdout/stderr and status for every step.

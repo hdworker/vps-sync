@@ -13,6 +13,7 @@ Implemented:
 - streamed Bash execution;
 - minimal Debian/Ubuntu bootstrap;
 - public-key installation for `dev`;
+- membership of `dev` in the Linux `sudo` group;
 - restricted sudo policy;
 - bootstrap plans, step statuses, scripts, stdout, and stderr in `flow.db`;
 - stdio MCP Adapter and LLM Skill.
@@ -91,8 +92,9 @@ Apply only after reviewing the plan:
 ```
 
 The initial connection must be root. Minimal bootstrap creates the target
-user, installs the public key, configures restricted sudo, and verifies the
-result. Add `-with-docker` only when Docker installation is explicitly wanted.
+user, installs the public key, adds `dev` to the Linux `sudo` group, configures
+restricted sudo, and verifies the result. Add `-with-docker` only when Docker
+installation is explicitly wanted.
 
 Inspect the result:
 

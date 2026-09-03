@@ -44,6 +44,8 @@ Adapters should reuse these modules instead of duplicating transport logic.
 - Persist deployment progress, configuration snapshots, scripts, statuses, and
   stdout/stderr. Never store or print secret values.
 - Use an explicit `-db .\flow.db` path when running from this checkout.
+- Bootstrap must add the target user (default `dev`) to the Linux `sudo` group
+  and also validate the restricted `/etc/sudoers.d/` policy.
 
 ## Verification
 
