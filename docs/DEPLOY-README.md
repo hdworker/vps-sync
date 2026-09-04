@@ -17,13 +17,14 @@ Implemented:
 - restricted sudo policy;
 - bootstrap plans, step statuses, scripts, stdout, and stderr in `flow.db`;
 - stdio MCP Adapter and LLM Skill.
+- HTTPS site flow with nginx, Let’s Encrypt, firewall ports 80/443, renewal
+  hook, and HTTPS health check.
 
 Not yet implemented:
 
 - Docker Compose runtime preparation;
 - project/template/target CRUD;
-- `flow-deploy` project deployment;
-- health checks and rollback;
+- project-level health checks and rollback;
 - OS-native secret storage.
 
 ## Build
@@ -39,6 +40,7 @@ $env:GOMODCACHE = (Resolve-Path "..\.tools\go-mod-cache").Path
 & $go build -o flow-db.exe ./cmd/flow-db
 & $go build -o flow-run.exe ./cmd/flow-run
 & $go build -o flow-bootstrap.exe ./cmd/flow-bootstrap
+& $go build -o flow-site-ssl.exe ./cmd/flow-site-ssl
 Pop-Location
 ```
 
@@ -134,12 +136,32 @@ python -m venv .venv
 ```
 
 The MCP Adapter exposes server listing, read-only checks, bootstrap plan/apply,
-and run log inspection. The `server_bootstrap_apply` tool is mutating and must
-follow an explicit user authorization and a reviewed plan.
+HTTPS site plan/apply, and run log inspection. Mutating tools must follow an
+explicit user authorization and a reviewed plan.
 
 The LLM operating rules are in [flow-skill/SKILL.md](../flow-skill/SKILL.md).
 
 ## Project deployment target
+
+## HTTPS site flow
+
+The site SSL flow is explicit and auditable:
+
+```text
+DNS preflight → nginx/certbot/ufw → open 80/443 → HTTP-01 certificate
+→ nginx TLS reverse proxy → renewal hook → nginx -t/reload → HTTPS check
+```
+
+Run it against a root server profile. `plan` writes all scripts to `flow.db`
+without contacting the VPS; `apply` performs the changes and records each
+step. HTTP-01 requires the domain to resolve to the server and port 80 to be
+reachable from the public Internet.
+
+```powershell
+.\flow\flow-site-ssl.exe -db $flowDb -server bootstrap-root `
+  -domain example.com -email ops@example.com `
+  -upstream http://127.0.0.1:3000 plan
+```
 
 The next deployment layer will store `Project`, `Template`, and `ProjectTarget`
 records and execute:

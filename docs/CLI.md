@@ -76,6 +76,30 @@ Use repeated `-command` flags or one `-script path/to/script.sh` flag. For an
 encrypted private key, provide `SSH_KEY_PASSPHRASE` only through the process
 environment.
 
+### flow-site-ssl
+
+Configure one public HTTPS site on a prepared Debian/Ubuntu server. The
+connection must use a root profile because the flow installs system packages,
+changes firewall rules, writes nginx configuration, and manages certificates.
+It installs nginx, certbot, curl and ufw; opens TCP ports 80 and 443; obtains a
+Let’s Encrypt certificate through HTTP-01; configures reverse proxy TLS; adds a
+renewal hook; and performs an HTTPS health check.
+
+```powershell
+.\flow\flow-site-ssl.exe -db $flowDb -server bootstrap-root `
+  -domain example.com -email ops@example.com `
+  -upstream http://127.0.0.1:3000 plan
+
+.\flow\flow-site-ssl.exe -db $flowDb -server bootstrap-root `
+  -domain example.com -email ops@example.com `
+  -upstream http://127.0.0.1:3000 apply
+```
+
+`plan` contacts no server. `apply` requires DNS to resolve to the VPS and
+public inbound access to port 80. Certificate files and secret values are not
+stored in SQLite; FLOW stores only the site configuration, scripts, statuses,
+and outputs. Use `-insecure` only for a one-time diagnostic connection.
+
 ## FLOW MCP
 
 `mcp/flow_server.py` is a thin stdio MCP adapter over the Go binaries. It uses
@@ -86,7 +110,8 @@ python .\mcp\flow_server.py
 ```
 
 Tools: `server_list`, `server_check`, `server_bootstrap_plan`,
-`server_bootstrap_apply`, and `run_logs`. See [mcp/README.md](../mcp/README.md).
+`server_bootstrap_apply`, `site_ssl_plan`, `site_ssl_apply`, and `run_logs`.
+See [mcp/README.md](../mcp/README.md).
 The agent contract is [flow-skill/SKILL.md](../flow-skill/SKILL.md).
 
 ## Build verification

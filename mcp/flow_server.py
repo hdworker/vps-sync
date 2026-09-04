@@ -95,6 +95,41 @@ def server_bootstrap_apply(
 
 
 @mcp.tool
+def site_ssl_plan(
+    server: str,
+    domain: str,
+    email: str,
+    upstream: str = "http://127.0.0.1:3000",
+    web_root: str = "",
+) -> dict:
+    """Create and persist an HTTPS nginx/ACME plan without contacting the VPS."""
+    args = ["-server", server, "-domain", domain, "-email", email, "-upstream", upstream]
+    if web_root:
+        args.extend(["-web-root", web_root])
+    args.append("plan")
+    return _run("flow-site-ssl", args)
+
+
+@mcp.tool
+def site_ssl_apply(
+    server: str,
+    domain: str,
+    email: str,
+    upstream: str = "http://127.0.0.1:3000",
+    web_root: str = "",
+    insecure: bool = False,
+) -> dict:
+    """Apply an explicitly authorized HTTPS site plan and persist its logs."""
+    args = ["-server", server, "-domain", domain, "-email", email, "-upstream", upstream]
+    if web_root:
+        args.extend(["-web-root", web_root])
+    if insecure:
+        args.append("-insecure")
+    args.append("apply")
+    return _run("flow-site-ssl", args, timeout=1800.0)
+
+
+@mcp.tool
 def run_logs(run_id: int) -> dict:
     """Read the persisted scripts, statuses, stdout, and stderr for a FLOW run."""
     return _run("flow-db", ["run-show", str(run_id)])
