@@ -12,6 +12,13 @@ from fastmcp import FastMCP
 ROOT = Path(os.environ.get("FLOW_ROOT", Path(__file__).resolve().parent.parent))
 DB = Path(os.environ.get("FLOW_DB", ROOT / "flow.db"))
 FLOW = ROOT / "flow"
+COMMANDS = {
+    "flow-db": ("db",),
+    "flow-run": ("run",),
+    "flow-bootstrap": ("bootstrap",),
+    "flow-site-ssl": ("site", "ssl"),
+    "flow-upload": ("upload",),
+}
 
 mcp = FastMCP(
     "flow",
@@ -31,8 +38,12 @@ def _binary(name: str) -> Path:
 
 
 def _run(name: str, args: list[str], timeout: float = 120.0) -> dict:
+    try:
+        command = COMMANDS[name]
+    except KeyError as exc:
+        raise RuntimeError(f"unknown FLOW command: {name}") from exc
     completed = subprocess.run(
-        [str(_binary(name)), "-db", str(DB), *args],
+        [str(_binary("flow")), *command, "-db", str(DB), *args],
         cwd=ROOT,
         text=True,
         capture_output=True,

@@ -29,16 +29,16 @@ an LLM agent.
   ordered steps, failures, and audit records remain consistent.
 - During bootstrap, add the target user (default `dev`) to the Linux `sudo`
   group and keep the explicit restricted `/etc/sudoers.d/` policy in place.
-- For HTTPS site setup, use `flow-site-ssl` with a root profile; require DNS
+- For HTTPS site setup, use `flow site ssl` with a root profile; require DNS
   preflight, trusted host keys, an explicit plan, and an authorized apply.
 
 ## Current operations
 
-- `server.list` / `flow-db server-list`: inspect saved server profiles.
-- `server.check` / `flow-run`: execute explicitly requested read-only checks.
-- `server.bootstrap_plan` / `flow-bootstrap ... plan`: save a bootstrap plan.
-- `server.bootstrap_apply` / `flow-bootstrap ... apply`: apply a bootstrap.
-- `run.logs` / `flow-db run-show ID`: inspect scripts, output, and errors.
+- `server.list` / `flow db server-list`: inspect saved server profiles.
+- `server.check` / `flow run`: execute explicitly requested read-only checks.
+- `server.bootstrap_plan` / `flow bootstrap ... plan`: save a server bootstrap plan.
+- `server.bootstrap_apply` / `flow bootstrap ... apply`: apply a server bootstrap.
+- `run.logs` / `flow db run-show ID`: inspect scripts, output, and errors.
 
 ## Bootstrap invariant
 
@@ -57,11 +57,11 @@ resolve → source sync → config render → runtime apply → health check →
 
 Use `docs/FLOW-PROJECT-DEPLOY.md` and `docs/ROADMAP.md` for the current
 project-deploy contract. Do not invent project-specific SSH commands in the
-TUI, MCP server, or tracker.
+MCP server or tracker.
 
 ## HTTPS site invariant
 
-`flow-site-ssl` must keep certificate issuance, ports 80/443, nginx TLS
+`flow site ssl` must keep certificate issuance, ports 80/443, nginx TLS
 configuration, renewal reload, and HTTPS health verification in one audited
 FLOW run. HTTP-01 needs public port 80; do not claim success without the HTTPS
 health step.

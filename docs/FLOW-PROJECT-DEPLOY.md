@@ -48,8 +48,8 @@ flow-template add|list
 flow-target set
 flow-deploy -project NAME -server NAME plan
 flow-deploy -project NAME -server NAME apply
-flow-db run-list
-flow-db run-show RUN_ID
+flow db run-list
+flow db run-show RUN_ID
 ```
 
 `plan` writes the full intent and generated non-secret scripts to SQLite but

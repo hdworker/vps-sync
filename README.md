@@ -9,9 +9,11 @@ SSH на удалённом Linux-сервере.
 
 В состав входят:
 
-- `flow-bootstrap` — настройка нового Debian/Ubuntu VPS;
-- `flow-run` — выполнение Bash-команд на сохранённом сервере;
-- `flow-db` — серверы, конфигурации, шаги и логи запусков;
+- `flow bootstrap` — настройка нового Debian/Ubuntu VPS;
+- `flow run` — выполнение Bash-команд на сохранённом сервере;
+- `flow db` — серверы, конфигурации, шаги и логи запусков;
+- `flow site ssl` — HTTPS, сертификат Let’s Encrypt и порты 80/443;
+- `flow upload` — загрузка файла по SFTP;
 - `mcp/flow_server.py` — тонкий MCP-интерфейс для LLM-агентов;
 - `flow-skill/SKILL.md` — операционный контракт агента.
 
@@ -34,7 +36,7 @@ are preserved separately in the `legacy` branch.
 
 ## Quick start
 
-Build the Go FLOW binaries from `flow/` with the bundled SDK; see
+Build the unified Go `flow.exe` from `flow/` with the bundled SDK; see
 [docs/DEPLOY-README.md](docs/DEPLOY-README.md). Run the MCP adapter with:
 
 ```powershell

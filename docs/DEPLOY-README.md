@@ -37,11 +37,8 @@ Push-Location flow
 $go = "..\.tools\go\bin\go.exe"
 $env:GOCACHE = (Resolve-Path "..\.tools\go-cache").Path
 $env:GOMODCACHE = (Resolve-Path "..\.tools\go-mod-cache").Path
-& $go test ./internal/flow ./cmd/flow-db ./cmd/flow-run ./cmd/flow-bootstrap
-& $go build -o flow-db.exe ./cmd/flow-db
-& $go build -o flow-run.exe ./cmd/flow-run
-& $go build -o flow-bootstrap.exe ./cmd/flow-bootstrap
-& $go build -o flow-site-ssl.exe ./cmd/flow-site-ssl
+& $go test ./...
+& $go build -o flow.exe ./cmd/flow
 Pop-Location
 ```
 
@@ -63,7 +60,7 @@ For a new VPS, create a temporary root/password profile. The password is read
 from the local `secret_ref`; it is not passed as a command-line argument.
 
 ```powershell
-.\flow\flow-db.exe -db $flowDb `
+.\flow\flow.exe db -db $flowDb `
   -name bootstrap-vps -host VPS_HOST -port 22 -user root `
   -auth-method password `
   -known-hosts C:\Users\you\.ssh\known_hosts `
@@ -79,7 +76,7 @@ explicit diagnostic override.
 First create a plan. This contacts no server and stores the scripts in the DB:
 
 ```powershell
-.\flow\flow-bootstrap.exe -db $flowDb `
+.\flow\flow.exe bootstrap -db $flowDb `
   -server bootstrap-vps `
   -public-key C:\Users\you\.ssh\id_ed25519.pub `
   -minimal plan
@@ -88,7 +85,7 @@ First create a plan. This contacts no server and stores the scripts in the DB:
 Apply only after reviewing the plan:
 
 ```powershell
-.\flow\flow-bootstrap.exe -db $flowDb `
+.\flow\flow.exe bootstrap -db $flowDb `
   -server bootstrap-vps `
   -public-key C:\Users\you\.ssh\id_ed25519.pub `
   -minimal apply
@@ -102,8 +99,8 @@ installation is explicitly wanted.
 Inspect the result:
 
 ```powershell
-.\flow\flow-db.exe -db $flowDb run-list
-.\flow\flow-db.exe -db $flowDb run-show RUN_ID
+.\flow\flow.exe db -db $flowDb run-list
+.\flow\flow.exe db -db $flowDb run-show RUN_ID
 ```
 
 ## Verify key access
@@ -114,7 +111,7 @@ environment. Do not put it in a script, database, or command-line argument.
 ```powershell
 $env:SSH_KEY_PASSPHRASE = "<private-key-passphrase>"
 try {
-  .\flow\flow-run.exe -db $flowDb -server bootstrap-vps `
+  .\flow\flow.exe run -db $flowDb -server bootstrap-vps `
     -command "echo FLOW_KEY_AUTH_OK" -command "id"
 } finally {
   Remove-Item Env:SSH_KEY_PASSPHRASE -ErrorAction SilentlyContinue
@@ -159,7 +156,7 @@ step. HTTP-01 requires the domain to resolve to the server and port 80 to be
 reachable from the public Internet.
 
 ```powershell
-.\flow\flow-site-ssl.exe -db $flowDb -server bootstrap-root `
+.\flow\flow.exe site ssl -db $flowDb -server bootstrap-root `
   -domain example.com -email ops@example.com `
   -upstream http://127.0.0.1:3000 plan
 ```

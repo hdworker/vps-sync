@@ -23,20 +23,20 @@ $flowDb = "$PWD\flow.db"
 configuration snapshots, generated scripts, statuses, and captured stdout/stderr.
 Password values are not stored in SQLite; a server uses a `secret_ref`.
 
-### flow-db
+### `flow db`
 
 Manage and inspect FLOW metadata.
 
 ```powershell
-.\flow\flow-db.exe -db $flowDb server-list
-.\flow\flow-db.exe -db $flowDb run-list
-.\flow\flow-db.exe -db $flowDb run-show 1
+.\flow\flow.exe db -db $flowDb server-list
+.\flow\flow.exe db -db $flowDb run-list
+.\flow\flow.exe db -db $flowDb run-show 1
 ```
 
 Save or update a server record:
 
 ```powershell
-.\flow\flow-db.exe -db $flowDb `
+.\flow\flow.exe db -db $flowDb `
   -name bootstrap-vps -host 203.0.113.10 -port 22 -user root `
   -auth-method password -known-hosts C:\Users\you\.ssh\known_hosts `
   -secret-ref config.conf:VPS_PASS server-upsert
@@ -45,7 +45,7 @@ Save or update a server record:
 Supported actions: `init`, `server-upsert`, `server-list`, `run-list`, and
 `run-show ID`.
 
-### flow-bootstrap
+### `flow bootstrap`
 
 Prepare an empty Debian/Ubuntu server. It requires an initial `root` profile.
 The flow creates the target user (default `dev`), installs its public SSH key,
@@ -56,23 +56,23 @@ installs base packages and Docker, and verifies the resulting account.
 server and writes stdout/stderr and status for every step.
 
 ```powershell
-.\flow\flow-bootstrap.exe -db $flowDb -server bootstrap-vps `
+.\flow\flow.exe bootstrap -db $flowDb -server bootstrap-vps `
   -public-key C:\Users\you\.ssh\id_ed25519.pub -with-docker plan
 
-.\flow\flow-bootstrap.exe -db $flowDb -server bootstrap-vps `
+.\flow\flow.exe bootstrap -db $flowDb -server bootstrap-vps `
   -public-key C:\Users\you\.ssh\id_ed25519.pub -with-docker apply
 ```
 
 Do not run `apply` until the server host key is present in the configured
 `known_hosts` file. `-insecure` is an explicit one-time diagnostic override.
 
-### flow-run
+### `flow run`
 
 Execute literal Bash commands using a saved server record. Output is streamed
 to the console; this low-level diagnostic command does not create a FLOW run.
 
 ```powershell
-.\flow\flow-run.exe -db $flowDb -server primary-vps `
+.\flow\flow.exe run -db $flowDb -server primary-vps `
   -command "uname -a" -command "docker ps"
 ```
 
@@ -80,7 +80,16 @@ Use repeated `-command` flags or one `-script path/to/script.sh` flag. For an
 encrypted private key, provide `SSH_KEY_PASSPHRASE` only through the process
 environment.
 
-### flow-site-ssl
+### `flow upload`
+
+Upload one local file to a saved server through SFTP:
+
+```powershell
+.\flow\flow.exe upload -db $flowDb -server primary-vps `
+  -local .\dist\app.tar.gz -remote /home/dev/releases/app.tar.gz
+```
+
+### `flow site ssl`
 
 Configure one public HTTPS site on a prepared Debian/Ubuntu server. The
 connection must use a root profile because the flow installs system packages,
@@ -90,11 +99,11 @@ Let’s Encrypt certificate through HTTP-01; configures reverse proxy TLS; adds 
 renewal hook; and performs an HTTPS health check.
 
 ```powershell
-.\flow\flow-site-ssl.exe -db $flowDb -server bootstrap-root `
+.\flow\flow.exe site ssl -db $flowDb -server bootstrap-root `
   -domain example.com -email ops@example.com `
   -upstream http://127.0.0.1:3000 plan
 
-.\flow\flow-site-ssl.exe -db $flowDb -server bootstrap-root `
+.\flow\flow.exe site ssl -db $flowDb -server bootstrap-root `
   -domain example.com -email ops@example.com `
   -upstream http://127.0.0.1:3000 apply
 ```
@@ -127,7 +136,10 @@ $go = "..\.tools\go\bin\go.exe"
 $env:GOCACHE = (Resolve-Path "..\.tools\go-cache").Path
 $env:GOMODCACHE = (Resolve-Path "..\.tools\go-mod-cache").Path
 & $go test ./...
+& $go build -o flow.exe ./cmd/flow
 ```
 
 The previous Bash sync implementation and TUI are not part of the new main
-branch; they remain available in `legacy` for historical reference.
+branch; they remain available in `legacy` for historical reference. The old
+per-action binaries may remain as compatibility adapters, but new integrations
+should call the unified `flow.exe`.

@@ -27,6 +27,7 @@ flow/
 │   ├── bootstrap.go     # idempotent server bootstrap script builder
 │   └── scenario.go      # shared plan/apply lifecycle and step audit
 └── cmd/
+    ├── flow/             # unified CLI: db, run, bootstrap, site ssl, upload
     ├── flow-db/
     ├── flow-run/
     └── flow-bootstrap/
