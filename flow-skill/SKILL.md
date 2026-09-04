@@ -25,6 +25,8 @@ an LLM agent.
 - Stream output and preserve the exact remote Bash body. Do not reconstruct
   commands through local shell evaluation.
 - After an apply, inspect the run status and step logs from SQLite.
+- All scenario CLIs must use the shared FLOW scenario lifecycle so plan/apply,
+  ordered steps, failures, and audit records remain consistent.
 - During bootstrap, add the target user (default `dev`) to the Linux `sudo`
   group and keep the explicit restricted `/etc/sudoers.d/` policy in place.
 - For HTTPS site setup, use `flow-site-ssl` with a root profile; require DNS

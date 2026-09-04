@@ -53,9 +53,12 @@ func main() {
 
 	login := flow.SSHLogin{Host: server.Host, Port: server.Port, User: server.User, KeyPath: server.KeyPath, KeyPassphrase: os.Getenv("SSH_KEY_PASSPHRASE"), KnownHosts: server.KnownHosts, Insecure: *insecure, Timeout: 15 * time.Second}
 	if server.AuthMethod == "password" {
-		login.Password, err = flow.ReadConfigSecret(server.SecretRef)
-		if err != nil {
-			fatal(err)
+		login.Password = os.Getenv("FLOW_PASSWORD")
+		if login.Password == "" {
+			login.Password, err = flow.ReadConfigSecret(server.SecretRef)
+			if err != nil {
+				fatal(err)
+			}
 		}
 	}
 

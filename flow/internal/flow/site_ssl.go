@@ -15,7 +15,7 @@ type SiteSSLConfig struct {
 	Upstream string `json:"upstream"`
 }
 
-func BuildSiteSSLSteps(config SiteSSLConfig) ([]BootstrapStep, error) {
+func BuildSiteSSLSteps(config SiteSSLConfig) ([]ScenarioStep, error) {
 	if !validDomain(config.Domain) {
 		return nil, fmt.Errorf("invalid domain %q", config.Domain)
 	}
@@ -75,7 +75,7 @@ server {
     }
 }
 `, config.Domain, config.WebRoot, config.Domain, config.Domain, config.Domain, config.Upstream)))
-	return []BootstrapStep{
+	return []ScenarioStep{
 		{Name: "preflight", Script: fmt.Sprintf("set -Eeuo pipefail\ntest \"$(id -u)\" -eq 0 || { echo \"site SSL flow must connect as root\" >&2; exit 1; }\ncommand -v apt-get\ncommand -v getent\ngetent hosts %s\n", domain)},
 		{Name: "packages", Script: "set -Eeuo pipefail\nexport DEBIAN_FRONTEND=noninteractive\napt-get update\napt-get install -y nginx certbot curl ufw\n"},
 		{Name: "firewall", Script: "set -Eeuo pipefail\nufw allow OpenSSH\nufw allow 80/tcp\nufw allow 443/tcp\nufw --force enable\n"},

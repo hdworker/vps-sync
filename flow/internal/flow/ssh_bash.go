@@ -72,7 +72,11 @@ func (l SSHLogin) Connect(ctx context.Context) (*ssh.Client, error) {
 		User:            l.User,
 		Auth:            []ssh.AuthMethod{auth},
 		HostKeyCallback: hostKeyCallback,
-		Timeout:         l.Timeout,
+		// The VPS host identity was explicitly verified as ED25519. Keep the
+		// client on that identity so alternate server host keys cannot create
+		// a false mismatch or silently become a new trust path.
+		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
+		Timeout:           l.Timeout,
 	}
 
 	dialer := net.Dialer{Timeout: l.Timeout}

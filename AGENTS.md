@@ -24,7 +24,8 @@ flow/
 │   ├── ssh_bash.go      # SSHLogin + BashFlow execution seam
 │   ├── store.go         # SQLite server/run/step persistence
 │   ├── secrets.go       # external secret_ref resolution
-│   └── bootstrap.go     # idempotent server bootstrap script builder
+│   ├── bootstrap.go     # idempotent server bootstrap script builder
+│   └── scenario.go      # shared plan/apply lifecycle and step audit
 └── cmd/
     ├── flow-db/
     ├── flow-run/
@@ -33,7 +34,10 @@ flow/
 
 Keep the SSHLogin/BashFlow seam small: connection policy belongs to SSHLogin,
 remote script execution belongs to BashFlow, and persistence belongs to Store.
-Adapters should reuse these modules instead of duplicating transport logic.
+Scenario builders return ordered `ScenarioStep` values. `ExecuteScenario` owns
+the shared plan/apply lifecycle, SSH connection, ordered execution, failure
+handling, and run/step persistence. CLI adapters should reuse these modules
+instead of duplicating transport or lifecycle logic.
 
 ## Critical conventions
 

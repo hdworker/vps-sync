@@ -19,6 +19,7 @@ Implemented:
 - stdio MCP Adapter and LLM Skill.
 - HTTPS site flow with nginx, Let’s Encrypt, firewall ports 80/443, renewal
   hook, and HTTPS health check.
+- shared scenario runner for consistent plan/apply execution and audit logs.
 
 Not yet implemented:
 

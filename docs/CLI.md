@@ -9,6 +9,10 @@ output, database field, or execution behaviour changes.
 FLOW is the native Go controller. It works on Windows without WSL; remote Linux
 commands are streamed through SSH to `bash -s`.
 
+All plan/apply scenario binaries use the same FLOW scenario runner. It creates
+the run, persists ordered steps, executes them literally through `BashFlow`,
+records stdout/stderr and marks the run failed on the first failed step.
+
 Use an explicit database path while running from this checkout:
 
 ```powershell

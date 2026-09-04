@@ -64,70 +64,24 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	status := "planned"
-	if flag.Arg(0) == "apply" {
-		status = "running"
-	}
-	runID, err := store.CreateFlowRun(server.ID, "server.bootstrap", status, string(configJSON))
-	if err != nil {
-		fatal(err)
-	}
-	fmt.Printf("flow run %d: %s\n", runID, status)
-	if flag.Arg(0) == "plan" {
-		for position, step := range steps {
-			_, err := store.CreateFlowStep(flow.FlowStep{RunID: runID, Position: position + 1, Name: step.Name, Script: step.Script, Status: "planned"})
+	login := flow.SSHLogin{Host: server.Host, Port: server.Port, User: server.User, KeyPath: server.KeyPath, KnownHosts: server.KnownHosts, Insecure: *insecure, Timeout: 15 * time.Second}
+	if flag.Arg(0) == "apply" && server.AuthMethod == "password" {
+		login.Password = os.Getenv("FLOW_PASSWORD")
+		if login.Password == "" {
+			login.Password, err = flow.ReadConfigSecret(server.SecretRef)
 			if err != nil {
 				fatal(err)
 			}
-			fmt.Printf("\n[%d] %s\n%s", position+1, step.Name, step.Script)
-		}
-		return
-	}
-
-	login := flow.SSHLogin{Host: server.Host, Port: server.Port, User: server.User, KeyPath: server.KeyPath, KnownHosts: server.KnownHosts, Insecure: *insecure, Timeout: 15 * time.Second}
-	if server.AuthMethod == "password" {
-		login.Password, err = flow.ReadConfigSecret(server.SecretRef)
-		if err != nil {
-			_ = store.CompleteFlowRun(runID, "failed")
-			fatal(err)
 		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
-	client, err := login.Connect(ctx)
+	_, err = flow.ExecuteScenario(ctx, store, server, flow.Scenario{Kind: "server.bootstrap", ConfigJSON: string(configJSON), Steps: steps}, login, flag.Arg(0) == "apply", os.Stdout)
 	if err != nil {
-		_ = store.CompleteFlowRun(runID, "failed")
 		fatal(err)
 	}
-	defer client.Close()
-	runner := flow.BashFlow{Client: client}
-	for position, step := range steps {
-		stepID, err := store.CreateFlowStep(flow.FlowStep{RunID: runID, Position: position + 1, Name: step.Name, Script: step.Script, Status: "running"})
-		if err != nil {
-			_ = store.CompleteFlowRun(runID, "failed")
-			fatal(err)
-		}
-		fmt.Printf("\n[%d/%d] %s\n", position+1, len(steps), step.Name)
-		result, runErr := runner.RunCapture(ctx, step.Script)
-		stepStatus := "succeeded"
-		if runErr != nil {
-			stepStatus = "failed"
-			result.Stderr += "\n" + runErr.Error()
-		}
-		if err := store.CompleteFlowStep(stepID, stepStatus, result.Stdout, result.Stderr); err != nil {
-			fatal(err)
-		}
-		if runErr != nil {
-			_ = store.CompleteFlowRun(runID, "failed")
-			fatal(runErr)
-		}
-	}
-	if err := store.CompleteFlowRun(runID, "succeeded"); err != nil {
-		fatal(err)
-	}
-	fmt.Printf("flow run %d: succeeded\n", runID)
 }
 
 func splitCSV(value string) []string {
