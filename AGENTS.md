@@ -44,6 +44,11 @@ instead of duplicating transport or lifecycle logic.
 
 - Require trusted `known_hosts` by default; `-insecure` is only an explicit,
   temporary diagnostic override.
+- Prefer the system SSH agent for encrypted keys. FLOW uses the Windows
+  OpenSSH Agent named pipe or the Unix/macOS socket agent; the passphrase is
+  entered only via `ssh-add` and is never stored in project files, SQLite,
+  prompts, or logs. Use `%USERPROFILE%\\.ssh\\...` on Windows and
+  `$HOME/.ssh/...` on Unix/macOS.
 - Inject private-key passphrases only at runtime through the environment.
 - Use `plan` for side-effect-free planning and explicit `apply` for mutations.
 - Persist deployment progress, configuration snapshots, scripts, statuses, and

@@ -45,6 +45,67 @@ Save or update a server record:
 Supported actions: `init`, `server-upsert`, `server-list`, `run-list`, and
 `run-show ID`.
 
+### `flow project`
+
+Maintain the shared project registry. `add` saves the repository identity,
+default remote path, deployment template name and non-secret variables. If
+`-repository` is omitted, `add` reads the current Git `remote.origin.url`.
+`show` resolves the current checkout when `-name` is omitted.
+
+```powershell
+.\flow\flow.exe project -db $flowDb -name planavaya `
+  -repository git@github.com:hdworker/planavaya.git `
+  -remote-path /srv/planavaya add
+.\flow\flow.exe project -db $flowDb list
+.\flow\flow.exe project -db $flowDb -name planavaya show
+```
+
+### `flow target`
+
+Bind one project and environment to a saved server. A project has one target
+per environment; repeating `set` updates that target. Target-specific remote
+paths and non-secret variables are stored with the binding.
+
+```powershell
+.\flow\flow.exe target -db $flowDb -project planavaya `
+  -server primary-vps -environment production -remote-path /srv/planavaya set
+.\flow\flow.exe target -db $flowDb -project planavaya -environment production list
+```
+
+The project and target registry plus the first Docker Compose deploy path are
+implemented in the CLI. HTTP health checks, private-repository source sync and
+explicit rollback remain later slices.
+
+### `flow template`
+
+Store a named, reviewed literal Bash deployment body. The body is executed
+from the new release directory; it must not contain passwords or other secret
+values.
+
+```powershell
+.\flow\flow.exe template -db $flowDb -name compose `
+  -body 'docker compose up -d --remove-orphans' add
+.\flow\flow.exe template -db $flowDb list
+```
+
+### `flow deploy`
+
+Resolve a project from the current Git origin, select its unique target for
+the environment, clone a versioned release on the VPS, execute its template,
+check that a Compose container is running, and activate the `current` symlink
+only after health succeeds. Use `-project` or `-server` when resolution is
+ambiguous.
+
+```powershell
+.\flow\flow.exe deploy -db $flowDb -environment production plan
+.\flow\flow.exe deploy -db $flowDb -environment production apply
+```
+
+The repository must be reachable by Git from the VPS. Each deploy is a
+`project.deploy` FLOW run with the resolved project, target, release ID,
+ordered scripts, stdout/stderr and statuses persisted in SQLite. A failed
+health step does not activate `current`.
+
 ### `flow bootstrap`
 
 Prepare an empty Debian/Ubuntu server. It requires an initial `root` profile.
@@ -77,8 +138,34 @@ to the console; this low-level diagnostic command does not create a FLOW run.
 ```
 
 Use repeated `-command` flags or one `-script path/to/script.sh` flag. For an
-encrypted private key, provide `SSH_KEY_PASSPHRASE` only through the process
-environment.
+encrypted private key, prefer the system SSH agent. On Windows, enable the
+built-in OpenSSH Agent once and load the key:
+
+```powershell
+Set-Service -Name ssh-agent -StartupType Automatic
+Start-Service ssh-agent
+ssh-add $env:USERPROFILE\.ssh\id_ed25519
+ssh-add -l
+```
+
+Enter the passphrase only at the `ssh-add` prompt. FLOW automatically uses the
+Windows named-pipe agent (`\\.\pipe\openssh-ssh-agent`) and Git can use the
+same loaded key. The agent keeps the unlocked key in process memory; a reboot
+or agent restart requires `ssh-add` again. If the agent is unavailable, FLOW
+can still use an unencrypted key or the temporary `SSH_KEY_PASSPHRASE`
+environment variable. Never put the passphrase in SQLite, a script, Skill,
+prompt or Git.
+
+On Unix/macOS, use the OpenSSH Agent and its Unix socket instead:
+
+```sh
+eval "$(ssh-agent -s)"
+ssh-add "$HOME/.ssh/id_ed25519"
+ssh-add -l
+```
+
+The saved key and `known_hosts` paths should use `$HOME/.ssh/...` on Unix/macOS
+and `$env:USERPROFILE\.ssh\...` on Windows.
 
 ### `flow upload`
 
@@ -97,14 +184,22 @@ changes firewall rules, writes nginx configuration, and manages certificates.
 It installs nginx, certbot, curl and ufw; opens TCP ports 80 and 443; obtains a
 Let’s Encrypt certificate through HTTP-01; configures reverse proxy TLS; adds a
 renewal hook; and performs an HTTPS health check.
+Nginx site files are installed transactionally: the candidate is validated with
+`nginx -t` before the step is committed, and the previous site file is restored
+when validation or reload fails.
+
+Repeat `-alias` for additional names that should be included in the same
+certificate.
 
 ```powershell
 .\flow\flow.exe site ssl -db $flowDb -server bootstrap-root `
   -domain example.com -email ops@example.com `
+  -alias www.example.com `
   -upstream http://127.0.0.1:3000 plan
 
 .\flow\flow.exe site ssl -db $flowDb -server bootstrap-root `
   -domain example.com -email ops@example.com `
+  -alias www.example.com `
   -upstream http://127.0.0.1:3000 apply
 ```
 

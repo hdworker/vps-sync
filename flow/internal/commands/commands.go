@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -25,7 +26,7 @@ type exitCodeError struct{ code int }
 func (e exitCodeError) Error() string { return "remote command failed" }
 
 // Run dispatches the unified flow CLI. The first argument is the command:
-// db, run, bootstrap, site ssl, or upload.
+// db, project, target, run, bootstrap, site ssl, or upload.
 func Run(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 {
 		printUsage(errOut)
@@ -40,6 +41,18 @@ func Run(args []string, out, errOut io.Writer) int {
 		}
 		args = args[1:]
 		return execute("site ssl", runSiteSSL, args, out, errOut)
+	}
+	if command == "project" {
+		return execute("project", runProject, args, out, errOut)
+	}
+	if command == "target" {
+		return execute("target", runTarget, args, out, errOut)
+	}
+	if command == "template" {
+		return execute("template", runTemplate, args, out, errOut)
+	}
+	if command == "deploy" {
+		return execute("deploy", runDeploy, args, out, errOut)
 	}
 	var handler func([]string, io.Writer, io.Writer) error
 	switch command {
@@ -94,13 +107,306 @@ func execute(command string, handler func([]string, io.Writer, io.Writer) error,
 }
 
 func printUsage(out io.Writer) {
-	fmt.Fprintln(out, "usage: flow db|run|bootstrap|site ssl|upload [options]")
+	fmt.Fprintln(out, "usage: flow db|project|target|template|deploy|run|bootstrap|site ssl|upload [options]")
 }
 
 func newFlagSet(name string, errOut io.Writer) *flag.FlagSet {
 	f := flag.NewFlagSet(name, flag.ContinueOnError)
 	f.SetOutput(errOut)
 	return f
+}
+
+func runProject(args []string, out, errOut io.Writer) error {
+	f := newFlagSet("flow project", errOut)
+	dbPath := f.String("db", flow.DefaultStorePath(), "FLOW SQLite database")
+	name := f.String("name", "", "project name")
+	repository := f.String("repository", "", "Git repository URL or local identity")
+	remotePath := f.String("remote-path", "", "default remote project path")
+	template := f.String("template", "", "deployment template name")
+	variables := f.String("variables", "{}", "non-secret JSON variables")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 1 || !oneOf(f.Arg(0), "add", "list", "show") {
+		return fmt.Errorf("usage: flow project -db flow.db [options] add|list|show")
+	}
+	store, err := flow.OpenStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	switch f.Arg(0) {
+	case "add":
+		if *name == "" {
+			return fmt.Errorf("project name is required for add")
+		}
+		if !json.Valid([]byte(*variables)) {
+			return fmt.Errorf("variables must be valid JSON")
+		}
+		if *repository == "" {
+			*repository, err = currentGitRepository()
+			if err != nil {
+				return fmt.Errorf("repository is required when current directory is not a Git checkout: %w", err)
+			}
+		}
+		if err := store.UpsertProject(flow.Project{Name: *name, Repository: *repository,
+			RemotePath: *remotePath, DeployTemplate: *template, VariablesJSON: *variables}); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "saved project %q\n", *name)
+	case "list":
+		projects, err := store.ListProjects()
+		if err != nil {
+			return err
+		}
+		for _, project := range projects {
+			fmt.Fprintf(out, "%-20s repo=%s remote=%s template=%s\n", project.Name,
+				project.Repository, project.RemotePath, project.DeployTemplate)
+		}
+	case "show":
+		if *name == "" {
+			*repository, err = currentGitRepository()
+			if err != nil {
+				return err
+			}
+			project, findErr := store.FindProjectByRepository(*repository)
+			if findErr != nil {
+				return findErr
+			}
+			*name = project.Name
+		}
+		project, err := store.GetProject(*name)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "project %s\nrepository %s\nremote %s\ntemplate %s\n", project.Name,
+			project.Repository, project.RemotePath, project.DeployTemplate)
+	}
+	return nil
+}
+
+func runTarget(args []string, out, errOut io.Writer) error {
+	f := newFlagSet("flow target", errOut)
+	dbPath := f.String("db", flow.DefaultStorePath(), "FLOW SQLite database")
+	projectName := f.String("project", "", "project name")
+	serverName := f.String("server", "", "server name")
+	environment := f.String("environment", "production", "deployment environment")
+	remotePath := f.String("remote-path", "", "target-specific remote project path")
+	variables := f.String("variables", "{}", "non-secret JSON variables")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 1 || !oneOf(f.Arg(0), "set", "list") {
+		return fmt.Errorf("usage: flow target -db flow.db [options] set|list")
+	}
+	store, err := flow.OpenStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	switch f.Arg(0) {
+	case "set":
+		if *projectName == "" || *serverName == "" {
+			return fmt.Errorf("project and server are required for set")
+		}
+		if !json.Valid([]byte(*variables)) {
+			return fmt.Errorf("variables must be valid JSON")
+		}
+		project, err := store.GetProject(*projectName)
+		if err != nil {
+			return err
+		}
+		server, err := store.GetServer(*serverName)
+		if err != nil {
+			return err
+		}
+		if err := store.UpsertProjectTarget(flow.ProjectTarget{ProjectID: project.ID,
+			ServerID: server.ID, Environment: *environment, RemotePath: *remotePath,
+			VariablesJSON: *variables}); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "saved target %s/%s -> %s\n", project.Name, *environment, server.Name)
+	case "list":
+		targets, err := store.ListProjectTargets(*projectName, *environment)
+		if err != nil {
+			return err
+		}
+		for _, target := range targets {
+			fmt.Fprintf(out, "%-20s %-12s server=%s remote=%s\n", target.Project,
+				target.Environment, target.Server, target.RemotePath)
+		}
+	}
+	return nil
+}
+
+func currentGitRepository() (string, error) {
+	command := exec.Command("git", "config", "--get", "remote.origin.url")
+	value, err := command.Output()
+	if err != nil {
+		return "", fmt.Errorf("read Git origin: %w", err)
+	}
+	repository := strings.TrimSpace(string(value))
+	if repository == "" {
+		return "", fmt.Errorf("Git origin is empty")
+	}
+	return repository, nil
+}
+
+func runTemplate(args []string, out, errOut io.Writer) error {
+	f := newFlagSet("flow template", errOut)
+	dbPath := f.String("db", flow.DefaultStorePath(), "FLOW SQLite database")
+	name := f.String("name", "", "template name")
+	body := f.String("body", "", "literal Bash template body")
+	bodyPath := f.String("file", "", "file containing literal Bash template body")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 1 || !oneOf(f.Arg(0), "add", "list") {
+		return fmt.Errorf("usage: flow template -db flow.db [options] add|list")
+	}
+	store, err := flow.OpenStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	switch f.Arg(0) {
+	case "add":
+		if *name == "" || (*body == "" && *bodyPath == "") || (*body != "" && *bodyPath != "") {
+			return fmt.Errorf("name and exactly one of -body or -file are required")
+		}
+		if *bodyPath != "" {
+			data, readErr := os.ReadFile(*bodyPath)
+			if readErr != nil {
+				return fmt.Errorf("read template: %w", readErr)
+			}
+			*body = string(data)
+		}
+		if err := store.UpsertTemplate(flow.Template{Name: *name, Body: *body}); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "saved template %q\n", *name)
+	case "list":
+		templates, err := store.ListTemplates()
+		if err != nil {
+			return err
+		}
+		for _, template := range templates {
+			fmt.Fprintf(out, "%-24s body-bytes=%d\n", template.Name, len(template.Body))
+		}
+	}
+	return nil
+}
+
+func runDeploy(args []string, out, errOut io.Writer) error {
+	f := newFlagSet("flow deploy", errOut)
+	dbPath := f.String("db", flow.DefaultStorePath(), "FLOW SQLite database")
+	projectName := f.String("project", "", "project name; defaults to current Git origin")
+	serverName := f.String("server", "", "server name; defaults to the unique project target")
+	environment := f.String("environment", "production", "deployment environment")
+	timeout := f.Duration("timeout", 30*time.Minute, "maximum apply duration")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 1 || !oneOf(f.Arg(0), "plan", "apply") {
+		return fmt.Errorf("usage: flow deploy -db flow.db [-project NAME] [-server NAME] plan|apply")
+	}
+	store, err := flow.OpenStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	project, err := resolveProject(store, *projectName)
+	if err != nil {
+		return err
+	}
+	target, err := resolveTarget(store, project, *serverName, *environment)
+	if err != nil {
+		return err
+	}
+	server, err := store.GetServer(target.Server)
+	if err != nil {
+		return err
+	}
+	remotePath := target.RemotePath
+	if remotePath == "" {
+		remotePath = project.RemotePath
+	}
+	templateName := project.DeployTemplate
+	if templateName == "" {
+		return fmt.Errorf("project %q has no deployment template", project.Name)
+	}
+	template, err := store.GetTemplate(templateName)
+	if err != nil {
+		return err
+	}
+	config := flow.ProjectDeployConfig{
+		Project: project.Name, Repository: project.Repository,
+		Environment: target.Environment, RemotePath: remotePath,
+		Template:      template.Name,
+		ReleaseID:     "flow-" + strconv.FormatInt(time.Now().UTC().UnixNano(), 36),
+		HealthCommand: "containers=$(docker compose ps --status running --quiet)\ntest -n \"$containers\"",
+	}
+	steps, err := flow.BuildProjectDeploySteps(config, template.Body)
+	if err != nil {
+		return err
+	}
+	configJSON, err := json.Marshal(config)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "resolved project=%s server=%s environment=%s template=%s\n",
+		project.Name, server.Name, target.Environment, template.Name)
+	login := flow.SSHLogin{Host: server.Host, Port: server.Port, User: server.User,
+		KeyPath: server.KeyPath, Insecure: false, Timeout: 15 * time.Second}
+	if f.Arg(0) == "apply" {
+		login, err = loginForServer(server, false, 15*time.Second)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := commandContext(*timeout)
+	defer cancel()
+	_, err = flow.ExecuteScenario(ctx, store, server, flow.Scenario{
+		Kind: "project.deploy", ConfigJSON: string(configJSON), Steps: steps,
+	}, login, f.Arg(0) == "apply", out)
+	return err
+}
+
+func resolveProject(store *flow.Store, name string) (flow.Project, error) {
+	if name != "" {
+		return store.GetProject(name)
+	}
+	repository, err := currentGitRepository()
+	if err != nil {
+		return flow.Project{}, fmt.Errorf("project is not specified and current Git origin is unavailable: %w", err)
+	}
+	return store.FindProjectByRepository(repository)
+}
+
+func resolveTarget(store *flow.Store, project flow.Project, serverName, environment string) (flow.ProjectTarget, error) {
+	targets, err := store.ListProjectTargets(project.Name, environment)
+	if err != nil {
+		return flow.ProjectTarget{}, err
+	}
+	if serverName != "" {
+		for _, target := range targets {
+			if target.Server == serverName {
+				return target, nil
+			}
+		}
+		return flow.ProjectTarget{}, fmt.Errorf("target for project %q, environment %q and server %q not found", project.Name, environment, serverName)
+	}
+	if len(targets) == 0 {
+		return flow.ProjectTarget{}, fmt.Errorf("no target for project %q and environment %q", project.Name, environment)
+	}
+	if len(targets) > 1 {
+		var servers []string
+		for _, target := range targets {
+			servers = append(servers, target.Server)
+		}
+		return flow.ProjectTarget{}, fmt.Errorf("multiple targets for project %q and environment %q: %s; specify -server", project.Name, environment, strings.Join(servers, ", "))
+	}
+	return targets[0], nil
 }
 
 func runDB(args []string, out, errOut io.Writer) error {
@@ -297,6 +603,11 @@ func runSiteSSL(args []string, out, errOut io.Writer) error {
 	dbPath := f.String("db", flow.DefaultStorePath(), "FLOW SQLite database")
 	serverName := f.String("server", "", "root server name from FLOW database")
 	domain := f.String("domain", "", "public site domain")
+	var aliases []string
+	f.Func("alias", "additional public site domain; may be repeated", func(value string) error {
+		aliases = append(aliases, value)
+		return nil
+	})
 	email := f.String("email", "", "ACME registration email")
 	webRoot := f.String("web-root", "", "remote ACME webroot")
 	upstream := f.String("upstream", "http://127.0.0.1:3000", "HTTP upstream URL")
@@ -308,7 +619,7 @@ func runSiteSSL(args []string, out, errOut io.Writer) error {
 	if f.NArg() != 1 || !oneOf(f.Arg(0), "plan", "apply") || *serverName == "" || *domain == "" || *email == "" {
 		return fmt.Errorf("usage: flow site ssl -db flow.db -server ROOT -domain example.com -email ops@example.com [options] plan|apply")
 	}
-	config := flow.SiteSSLConfig{Domain: *domain, Email: *email, WebRoot: *webRoot, Upstream: *upstream}
+	config := flow.SiteSSLConfig{Domain: *domain, Aliases: aliases, Email: *email, WebRoot: *webRoot, Upstream: *upstream}
 	steps, err := flow.BuildSiteSSLSteps(config)
 	if err != nil {
 		return err

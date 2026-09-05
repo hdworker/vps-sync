@@ -16,8 +16,11 @@ func TestBuildSiteSSLSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(steps) != 7 {
-		t.Fatalf("steps = %d, want 7", len(steps))
+	if len(steps) != 8 {
+		t.Fatalf("steps = %d, want 8", len(steps))
+	}
+	if steps[3].Name != "replace_conflicts" {
+		t.Fatalf("step 4 = %q, want replace_conflicts", steps[3].Name)
 	}
 	all := ""
 	for _, step := range steps {
@@ -27,8 +30,11 @@ func TestBuildSiteSSLSteps(t *testing.T) {
 		"apt-get install -y nginx certbot curl ufw",
 		"ufw allow 80/tcp",
 		"ufw allow 443/tcp",
+		"/etc/nginx/.flow-backup-example.com",
 		"certbot certonly --webroot",
 		"flow-nginx-reload",
+		"trap restore_nginx_site ERR",
+		"mv -f \"$tmp_path\" \"$site_path\"",
 		"curl --fail --silent --show-error --max-time 20 https://example.com/",
 	} {
 		if !strings.Contains(all, want) {
@@ -59,5 +65,16 @@ func TestBuildSiteSSLRejectsUnsafeInputs(t *testing.T) {
 		if _, err := BuildSiteSSLSteps(config); err == nil {
 			t.Errorf("config %+v was accepted", config)
 		}
+	}
+}
+
+func TestBuildSiteSSLRejectsDuplicateAlias(t *testing.T) {
+	_, err := BuildSiteSSLSteps(SiteSSLConfig{
+		Domain:  "example.com",
+		Aliases: []string{"example.com"},
+		Email:   "ops@example.com",
+	})
+	if err == nil {
+		t.Fatal("duplicate primary domain alias was accepted")
 	}
 }

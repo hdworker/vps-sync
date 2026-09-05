@@ -23,9 +23,9 @@ Implemented:
 
 Not yet implemented:
 
-- Docker Compose runtime preparation;
-- project/template/target CRUD;
-- project-level health checks and rollback;
+- Docker Compose runtime preparation as a project deploy preflight;
+- project/template/target registry and project deploy plan/apply;
+- project-level rollback command;
 - OS-native secret storage.
 
 ## Build
@@ -105,7 +105,32 @@ Inspect the result:
 
 ## Verify key access
 
-For an encrypted private key, provide the passphrase through the process
+Preferred setup is the Windows OpenSSH Agent. Run this once for the current
+Windows login (repeat after reboot or an agent restart):
+
+```powershell
+Set-Service -Name ssh-agent -StartupType Automatic
+Start-Service ssh-agent
+ssh-add $env:USERPROFILE\.ssh\id_ed25519
+ssh-add -l
+```
+
+The passphrase is entered only by `ssh-add`; it is not passed to FLOW. FLOW
+uses the loaded key through the Windows agent named pipe, while the saved FLOW
+server profile continues to contain only the key path and `known_hosts` path.
+
+On Unix/macOS, use the Unix-socket agent:
+
+```sh
+eval "$(ssh-agent -s)"
+ssh-add "$HOME/.ssh/id_ed25519"
+ssh-add -l
+```
+
+Use `$HOME/.ssh/...` paths for the Unix/macOS server profile and
+`$env:USERPROFILE\.ssh\...` paths for a Windows profile.
+
+Fallback for a single process is to provide the passphrase through the
 environment. Do not put it in a script, database, or command-line argument.
 
 ```powershell
@@ -141,6 +166,33 @@ The LLM operating rules are in [flow-skill/SKILL.md](../flow-skill/SKILL.md).
 
 ## Project deployment target
 
+The CLI-first project registry is shared by default at
+`%USERPROFILE%\.vps-sync\flow.db`:
+
+```powershell
+.\flow\flow.exe project -name planavaya `
+  -repository git@github.com:hdworker/planavaya.git `
+  -remote-path /srv/planavaya add
+.\flow\flow.exe target -project planavaya -server primary-vps `
+  -environment production set
+.\flow\flow.exe template -name compose `
+  -body 'docker compose up -d --remove-orphans' add
+```
+
+From the project checkout, FLOW resolves the project by Git origin and the
+server by its unique target:
+
+```powershell
+.\flow\flow.exe deploy plan
+.\flow\flow.exe deploy apply
+```
+
+The deployment flow is audited as `project.deploy`: clone release, execute
+template, check running Compose containers, then activate `current`. The VPS
+must be able to read the repository. Use a Git shadow or another explicit
+source-sync credential mechanism for private repositories; do not place those
+credentials in project metadata.
+
 ## HTTPS site flow
 
 The site SSL flow is explicit and auditable:
@@ -158,6 +210,7 @@ reachable from the public Internet.
 ```powershell
 .\flow\flow.exe site ssl -db $flowDb -server bootstrap-root `
   -domain example.com -email ops@example.com `
+  -alias www.example.com `
   -upstream http://127.0.0.1:3000 plan
 ```
 

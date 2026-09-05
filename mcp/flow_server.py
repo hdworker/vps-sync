@@ -112,9 +112,12 @@ def site_ssl_plan(
     email: str,
     upstream: str = "http://127.0.0.1:3000",
     web_root: str = "",
+    aliases: list[str] | None = None,
 ) -> dict:
     """Create and persist an HTTPS nginx/ACME plan without contacting the VPS."""
     args = ["-server", server, "-domain", domain, "-email", email, "-upstream", upstream]
+    for alias in aliases or []:
+        args.extend(["-alias", alias])
     if web_root:
         args.extend(["-web-root", web_root])
     args.append("plan")
@@ -128,10 +131,13 @@ def site_ssl_apply(
     email: str,
     upstream: str = "http://127.0.0.1:3000",
     web_root: str = "",
+    aliases: list[str] | None = None,
     insecure: bool = False,
 ) -> dict:
     """Apply an explicitly authorized HTTPS site plan and persist its logs."""
     args = ["-server", server, "-domain", domain, "-email", email, "-upstream", upstream]
+    for alias in aliases or []:
+        args.extend(["-alias", alias])
     if web_root:
         args.extend(["-web-root", web_root])
     if insecure:

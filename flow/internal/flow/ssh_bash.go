@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
@@ -33,7 +34,8 @@ type SSHLogin struct {
 	Timeout       time.Duration
 }
 
-// Connect opens an SSH connection using the configured private key.
+// Connect opens an SSH connection using the system SSH agent when available,
+// falling back to the configured private key or password.
 func (l SSHLogin) Connect(ctx context.Context) (*ssh.Client, error) {
 	if l.Host == "" || l.User == "" {
 		return nil, fmt.Errorf("host and user are required")
@@ -45,22 +47,38 @@ func (l SSHLogin) Connect(ctx context.Context) (*ssh.Client, error) {
 		l.Timeout = 15 * time.Second
 	}
 
-	var auth ssh.AuthMethod
+	var authMethods []ssh.AuthMethod
+	var agentConn net.Conn
 	if l.Password != "" {
-		auth = ssh.Password(l.Password)
+		authMethods = append(authMethods, ssh.Password(l.Password))
 	} else {
-		if l.KeyPath == "" {
-			return nil, fmt.Errorf("SSH key or password is required")
+		if l.KeyPassphrase == "" {
+			if conn, agentErr := dialSSHAgent(ctx); agentErr == nil {
+				agentConn = conn
+				authMethods = append(authMethods, ssh.PublicKeysCallback(agent.NewClient(conn).Signers))
+			}
 		}
-		key, err := os.ReadFile(expandHome(l.KeyPath))
-		if err != nil {
-			return nil, fmt.Errorf("read SSH key: %w", err)
+		if l.KeyPath != "" {
+			key, err := os.ReadFile(expandHome(l.KeyPath))
+			if err != nil {
+				if len(authMethods) == 0 {
+					return nil, fmt.Errorf("read SSH key: %w", err)
+				}
+			} else {
+				signer, parseErr := parseSigner(key, l.KeyPassphrase)
+				if parseErr == nil {
+					authMethods = append(authMethods, ssh.PublicKeys(signer))
+				} else if len(authMethods) == 0 {
+					return nil, fmt.Errorf("parse SSH key (or load SSH agent): %w", parseErr)
+				}
+			}
 		}
-		signer, err := parseSigner(key, l.KeyPassphrase)
-		if err != nil {
-			return nil, fmt.Errorf("parse SSH key: %w", err)
-		}
-		auth = ssh.PublicKeys(signer)
+	}
+	if len(authMethods) == 0 {
+		return nil, fmt.Errorf("SSH agent, SSH key or password is required")
+	}
+	if agentConn != nil {
+		defer agentConn.Close()
 	}
 
 	hostKeyCallback, err := l.hostKeyCallback()
@@ -70,7 +88,7 @@ func (l SSHLogin) Connect(ctx context.Context) (*ssh.Client, error) {
 
 	config := &ssh.ClientConfig{
 		User:            l.User,
-		Auth:            []ssh.AuthMethod{auth},
+		Auth:            authMethods,
 		HostKeyCallback: hostKeyCallback,
 		// The VPS host identity was explicitly verified as ED25519. Keep the
 		// client on that identity so alternate server host keys cannot create

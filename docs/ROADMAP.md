@@ -1,6 +1,6 @@
 # FLOW Roadmap
 
-Дата фиксации: 2026-09-01
+Дата фиксации: 2026-09-05
 
 ## Текущее состояние
 
@@ -27,13 +27,14 @@
 явный `-insecure`.
 
 Последняя read-only диагностика сервера показала: Ubuntu 26.04 x86_64,
-Docker 29.1.3 установлен и запущен, но Compose plugin отсутствует; пользователь
-`dev` пока не имеет доступа к Docker socket. Установлены `git`, `curl`, `wget`,
-`systemctl` и `ss`; `nginx` и `htop` отсутствуют. `/home/dev` не содержит
-проектов, свободно около 43 GB из 50 GB, снаружи слушается только SSH на 22.
+Docker 29.1.3 установлен и запущен. После SSL-flow на сервере работают Nginx
+и Certbot, открыты TCP-порты 80/443, а `edenrose.ru` проксируется на приложение
+через `127.0.0.1:8010`.
 
-SSL-flow реализован, но на VPS ещё не применялся: для реального запуска нужен
-домен, направленный на сервер, и root-профиль FLOW.
+SSL-flow применён успешно как FLOW run 9: сертификат Let’s Encrypt выпущен для
+`edenrose.ru` и `www.edenrose.ru`, Nginx проверен через `nginx -t`, порт 443
+слушает, внешний HTTPS health-check вернул HTTP 200. Продление выполняется
+через `certbot.timer` и renewal hook с reload Nginx.
 
 FLOW v0.1 упакован как проектный Skill (`flow-skill/SKILL.md`) и stdio MCP
 Adapter (`mcp/flow_server.py`) поверх Go-бинарников. MCP не дублирует SSH или
@@ -79,20 +80,23 @@ MCP-контракт покрывает текущие серверные опе
 - записать план, команды, вывод и результат в `flow.db`;
 - после успешной подготовки создать первый `project_target`.
 
-### 3a. Подключить HTTPS для первого домена
+### 3a. Подключить HTTPS для первого домена — завершено
 
-- создать root-профиль или безопасный root-доступ для `flow site ssl`;
-- выполнить `plan`, проверить домен, upstream и системные шаги;
-- после явного разрешения выполнить `apply` и проверить run/step в БД;
-- подтвердить автоматическое продление сертификата.
+- `edenrose.ru` и `www.edenrose.ru` обслуживаются через HTTPS;
+- сертификат и результат применения сохранены в `flow.db` как run 9;
+- подтверждены Nginx, firewall, порт 443, внешний HTTP 200 и renewal hook.
 
 ### 4. Реализовать управление проектами
 
-- CRUD для `projects`;
-- таблица `project_targets` для связи проекта, сервера и окружения;
-- CRUD для `templates`;
-- CLI `flow-project`, `flow-template`, `flow-target`;
-- все изменения конфигурации отражать в снимке следующего FLOW run.
+- [x] реестр `projects` и таблица `project_targets` для связи проекта,
+  сервера и окружения;
+- [x] CLI `flow project add|list|show` и `flow target set|list`;
+- [x] автоматическое определение проекта по текущему Git origin;
+- [x] CLI `flow template add|list` для именованных Bash preset-ов;
+- [ ] отражать все изменения конфигурации в снимке следующего FLOW run.
+
+Проект и target теперь можно зарегистрировать в общей базе из любого Git
+checkout. Выбор сервера закрыт для единственного target в окружении.
 
 ### 5. Реализовать деплой проекта
 
@@ -111,6 +115,13 @@ resolve project/target
 Команда должна иметь `plan` и `apply`. `plan` ничего не меняет на VPS, но
 сохраняет намерение и сгенерированные скрипты в БД. `apply` выполняет шаги
 последовательно и не сообщает успех без health check.
+
+- [x] `flow deploy plan|apply` с разрешением project → target → server;
+- [x] Git clone в versioned release и выполнение literal Bash template;
+- [x] Compose health-check и активация `current` только после health;
+- [x] SSHLogin использует системный SSH agent с fallback на ключ или runtime passphrase;
+- [ ] Git shadow/source sync для приватных репозиториев;
+- [ ] HTTP health-check и явный rollback предыдущего release.
 
 ### 6. Подключить трекер
 
@@ -147,9 +158,9 @@ MCP mutating-инструментом является только `server_boot
 - секреты пока читаются из `config.conf`, полноценный OS SecretStore не сделан;
 - `flow run` ещё не пишет собственные диагностические запуски в БД;
 - MCP пока покрывает серверские операции, но ещё не имеет project/template/deploy tools;
-- `flow.db` в текущем checkout создаётся явно через `-db .\flow.db`;
+- по умолчанию реестр проектов использует общую БД `~/.vps-sync/flow.db`;
 - автоматического rollback нет;
-- проектный deploy пока описан, но не реализован.
+- проектный deploy v1 ограничен Git clone и Docker Compose template;
 - полный `go test ./...` пока содержит существующий сбой `internal/sync/TestMockRemoteFS_Cd`; целевые FLOW-тесты проходят;
 - MCP требует установленный Python-пакет `fastmcp`, runtime stdio ещё не проверялся в этой среде.
 
