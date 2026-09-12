@@ -45,6 +45,17 @@ an LLM agent.
 - `server.bootstrap_plan` / `flow bootstrap ... plan`: save a server bootstrap plan.
 - `server.bootstrap_apply` / `flow bootstrap ... apply`: apply a server bootstrap.
 - `run.logs` / `flow db run-show ID`: inspect scripts, output, and errors.
+- `runtime.prepare` / `flow runtime prepare`: prepare Docker, user-owned
+  paths and fresh-login group membership before project deployment.
+
+## FLOW binary and database resolution
+
+When operating from a neighboring project, resolve the installed controller
+before reporting that FLOW is unavailable. `FLOW_BIN` and `FLOW_DB` override
+the defaults. On Windows use `%USERPROFILE%\\.vps-sync\\bin\\flow.exe` and
+`%USERPROFILE%\\.vps-sync\\flow.db`; on Unix/macOS use
+`$HOME/.vps-sync/bin/flow` and `$HOME/.vps-sync/flow.db`. Inside this checkout,
+an explicit `-db .\\flow.db` remains preferred for repository-local tests.
 
 ## SSH agent setup
 
@@ -81,6 +92,21 @@ Unix/macOS.
 
 ## Bootstrap invariant
 
+## Git and Windows SSH agent
+
+Git for Windows may select a bundled `ssh.exe` that cannot see the Windows
+OpenSSH Agent named pipe. Before Git fetch/push or source publication, bind
+the process to the system client and verify the remote:
+
+```powershell
+$env:GIT_SSH_COMMAND = 'C:/Windows/System32/OpenSSH/ssh.exe'
+ssh-add -l
+git ls-remote origin
+```
+
+If Git still asks for a passphrase, stop and report the SSH client/agent
+mismatch. Never enter or store the passphrase through FLOW instructions.
+
 The first bootstrap connection is expected to be root on Debian or Ubuntu.
 Minimal bootstrap creates the target user, installs the public key, adds the
 user (default `dev`) to the `sudo` group, and writes restricted sudo policy.
@@ -106,12 +132,15 @@ The first project deployment path is available through:
 ```text
 flow template add|list
 flow deploy plan|apply
+flow runtime prepare plan|apply
 ```
 
 `flow deploy` resolves the current Git origin, project, environment target and
 template. It clones a versioned release, runs the literal template from that
 release, checks the Compose runtime, and activates `current` only after health
 succeeds. The repository must be reachable by Git from the VPS.
+Its preflight must pass Docker Compose, deployment-user group membership,
+writable target path and `git ls-remote` source access before source sync.
 
 ## Project deployment contract
 

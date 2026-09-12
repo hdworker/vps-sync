@@ -86,6 +86,7 @@ values.
 .\flow\flow.exe template -db $flowDb -name compose `
   -body 'docker compose up -d --remove-orphans' add
 .\flow\flow.exe template -db $flowDb list
+.\flow\flow.exe template -db $flowDb -name compose install
 ```
 
 ### `flow deploy`
@@ -105,6 +106,24 @@ The repository must be reachable by Git from the VPS. Each deploy is a
 `project.deploy` FLOW run with the resolved project, target, release ID,
 ordered scripts, stdout/stderr and statuses persisted in SQLite. A failed
 health step does not activate `current`.
+
+The first deploy step verifies Docker Compose, `docker` group membership,
+writable release parent and `git ls-remote` access. The latter deliberately
+uses the VPS user's own SSH configuration; it does not copy the controller key
+or disable source host-key verification.
+
+### `flow runtime prepare`
+
+Prepare a target for an unprivileged Docker deployment. This requires a root
+server profile and is a separate audited run so that the next deploy gets a
+fresh SSH login with the new supplementary `docker` group.
+
+```powershell
+.\flow\flow.exe runtime prepare -db $flowDb -server bootstrap-root `
+  -target-user dev -remote-path /home/dev/projects/planavaya plan
+.\flow\flow.exe runtime prepare -db $flowDb -server bootstrap-root `
+  -target-user dev -remote-path /home/dev/projects/planavaya apply
+```
 
 ### `flow bootstrap`
 

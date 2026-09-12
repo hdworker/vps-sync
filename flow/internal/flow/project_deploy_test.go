@@ -26,6 +26,9 @@ func TestBuildProjectDeploySteps(t *testing.T) {
 	}
 	for _, want := range []string{
 		"git clone --depth 1",
+		"git ls-remote",
+		"deploy user is not in docker group",
+		"deploy remote path parent is not writable",
 		"docker compose up -d --remove-orphans",
 		"docker compose ps --status running --quiet",
 		"/srv/demo/releases/flow-abc123",

@@ -54,6 +54,13 @@ func Run(args []string, out, errOut io.Writer) int {
 	if command == "deploy" {
 		return execute("deploy", runDeploy, args, out, errOut)
 	}
+	if command == "runtime" {
+		if len(args) == 0 || args[0] != "prepare" {
+			fmt.Fprintln(errOut, "usage: flow runtime prepare [options] plan|apply")
+			return 2
+		}
+		return execute("runtime prepare", runRuntimePrepare, args[1:], out, errOut)
+	}
 	var handler func([]string, io.Writer, io.Writer) error
 	switch command {
 	case "db":
@@ -107,7 +114,7 @@ func execute(command string, handler func([]string, io.Writer, io.Writer) error,
 }
 
 func printUsage(out io.Writer) {
-	fmt.Fprintln(out, "usage: flow db|project|target|template|deploy|run|bootstrap|site ssl|upload [options]")
+	fmt.Fprintln(out, "usage: flow db|project|target|template|deploy|runtime prepare|run|bootstrap|site ssl|upload [options]")
 }
 
 func newFlagSet(name string, errOut io.Writer) *flag.FlagSet {
@@ -261,8 +268,8 @@ func runTemplate(args []string, out, errOut io.Writer) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if f.NArg() != 1 || !oneOf(f.Arg(0), "add", "list") {
-		return fmt.Errorf("usage: flow template -db flow.db [options] add|list")
+	if f.NArg() != 1 || !oneOf(f.Arg(0), "add", "list", "install") {
+		return fmt.Errorf("usage: flow template -db flow.db [options] add|list|install")
 	}
 	store, err := flow.OpenStore(*dbPath)
 	if err != nil {
@@ -293,6 +300,21 @@ func runTemplate(args []string, out, errOut io.Writer) error {
 		for _, template := range templates {
 			fmt.Fprintf(out, "%-24s body-bytes=%d\n", template.Name, len(template.Body))
 		}
+	case "install":
+		if *name == "" {
+			return fmt.Errorf("template name is required for install")
+		}
+		presets := map[string]string{
+			"compose": "docker compose up -d --build --remove-orphans",
+		}
+		presetBody, ok := presets[*name]
+		if !ok {
+			return fmt.Errorf("unknown built-in template %q", *name)
+		}
+		if err := store.UpsertTemplate(flow.Template{Name: *name, Body: presetBody}); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "installed template %q\n", *name)
 	}
 	return nil
 }
@@ -407,6 +429,54 @@ func resolveTarget(store *flow.Store, project flow.Project, serverName, environm
 		return flow.ProjectTarget{}, fmt.Errorf("multiple targets for project %q and environment %q: %s; specify -server", project.Name, environment, strings.Join(servers, ", "))
 	}
 	return targets[0], nil
+}
+
+func runRuntimePrepare(args []string, out, errOut io.Writer) error {
+	f := newFlagSet("flow runtime prepare", errOut)
+	dbPath := f.String("db", flow.DefaultStorePath(), "FLOW SQLite database")
+	serverName := f.String("server", "", "root server name from FLOW database")
+	targetUser := f.String("target-user", "dev", "Linux deployment user")
+	remotePath := f.String("remote-path", "", "user-owned remote project directory")
+	insecure := f.Bool("insecure", false, "disable SSH host-key verification (unsafe; diagnostics only)")
+	timeout := f.Duration("timeout", 30*time.Minute, "maximum apply duration")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 1 || !oneOf(f.Arg(0), "plan", "apply") || *serverName == "" || *remotePath == "" {
+		return fmt.Errorf("usage: flow runtime prepare -db flow.db -server ROOT -remote-path /home/dev/projects/app [options] plan|apply")
+	}
+	steps, err := flow.BuildRuntimePrepareSteps(flow.RuntimePrepareConfig{TargetUser: *targetUser, RemotePath: *remotePath})
+	if err != nil {
+		return err
+	}
+	store, err := flow.OpenStore(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	server, err := store.GetServer(*serverName)
+	if err != nil {
+		return err
+	}
+	configJSON, err := json.Marshal(flow.RuntimePrepareConfig{TargetUser: *targetUser, RemotePath: *remotePath})
+	if err != nil {
+		return err
+	}
+	login := flow.SSHLogin{Host: server.Host, Port: server.Port, User: server.User,
+		KeyPath: server.KeyPath, KnownHosts: server.KnownHosts, Insecure: *insecure,
+		Timeout: 15 * time.Second}
+	if f.Arg(0) == "apply" {
+		login, err = loginForServer(server, *insecure, 15*time.Second)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := commandContext(*timeout)
+	defer cancel()
+	_, err = flow.ExecuteScenario(ctx, store, server, flow.Scenario{
+		Kind: "server.runtime-prepare", ConfigJSON: string(configJSON), Steps: steps,
+	}, login, f.Arg(0) == "apply", out)
+	return err
 }
 
 func runDB(args []string, out, errOut io.Writer) error {

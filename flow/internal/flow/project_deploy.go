@@ -46,7 +46,7 @@ func BuildProjectDeploySteps(config ProjectDeployConfig, templateBody string) ([
 	repository := shellQuote(config.Repository)
 	templateScript := "cd " + release + "\n" + templateBody + "\n"
 	return []ScenarioStep{
-		{Name: "preflight", Script: "set -Eeuo pipefail\ncommand -v git\ncommand -v docker\ndocker compose version\n"},
+		{Name: "preflight", Script: fmt.Sprintf("set -Eeuo pipefail\ncommand -v git\ncommand -v docker\ndocker compose version\nif [ \"$(id -u)\" -ne 0 ]; then\n  id -nG | tr ' ' '\\n' | grep -qx docker || { echo 'deploy user is not in docker group; run flow runtime prepare and reconnect' >&2; exit 1; }\nfi\nparent=%s\ninstall -d -m 0755 \"$parent\" 2>/dev/null || true\ntest -w \"$parent\" || { echo \"deploy remote path parent is not writable: $parent\" >&2; exit 1; }\ngit ls-remote %s HEAD >/dev/null\n", shellQuote(parentPath(config.RemotePath)), repository)},
 		{Name: "source_sync", Script: fmt.Sprintf("set -Eeuo pipefail\ninstall -d -m 0755 %s\ntest ! -e %s\ngit clone --depth 1 %s %s\ntest -d %s\n", releases, release, repository, release, releaseGit)},
 		{Name: "runtime_apply", Script: "set -Eeuo pipefail\n" + templateScript},
 		{Name: "health_check", Script: "set -Eeuo pipefail\ncd " + release + "\n" + config.HealthCommand + "\n"},
@@ -56,6 +56,15 @@ func BuildProjectDeploySteps(config ProjectDeployConfig, templateBody string) ([
 
 func absoluteRemotePath(value string) bool {
 	return value != "/" && strings.HasPrefix(value, "/") && !strings.ContainsAny(value, "\r\n\x00'")
+}
+
+func parentPath(value string) string {
+	trimmed := strings.TrimRight(value, "/")
+	index := strings.LastIndex(trimmed, "/")
+	if index <= 0 {
+		return "/"
+	}
+	return trimmed[:index]
 }
 
 func safeToken(value string) bool {

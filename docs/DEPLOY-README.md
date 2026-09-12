@@ -42,6 +42,20 @@ $env:GOMODCACHE = (Resolve-Path "..\.tools\go-mod-cache").Path
 Pop-Location
 ```
 
+To make the CLI available to neighboring projects, install the built binary
+in the shared controller location:
+
+```powershell
+$globalBin = Join-Path $env:USERPROFILE '.vps-sync\bin'
+New-Item -ItemType Directory -Path $globalBin -Force | Out-Null
+Copy-Item .\flow\flow.exe (Join-Path $globalBin 'flow.exe') -Force
+```
+
+On Unix/macOS use `install -Dm755 flow/flow "$HOME/.vps-sync/bin/flow"`.
+The shared database is `%USERPROFILE%\.vps-sync\flow.db` on Windows or
+`$HOME/.vps-sync/flow.db` on Unix/macOS. Set `FLOW_BIN` or `FLOW_DB` to
+override either location.
+
 ## Database
 
 The current checkout uses an explicit local database path:
@@ -146,6 +160,16 @@ try {
 If the host key is not yet trusted, add the explicit `-insecure` flag only for
 this one-time verification, then repeat without it after updating
 `known_hosts`.
+
+For Git operations on Windows, force the same system OpenSSH client used by
+the agent; Git for Windows may otherwise use a bundled client that misses the
+agent named pipe:
+
+```powershell
+$env:GIT_SSH_COMMAND = 'C:/Windows/System32/OpenSSH/ssh.exe'
+ssh-add -l
+git ls-remote origin
+```
 
 ## MCP and Skill
 
